@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高分辨质谱加合离子计算器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 马卡龙配色定义 */
+        :root {
+            --macaron-pink: #FFB7B2;
+            --macaron-pink-deep: #FF8A80;
+            --macaron-purple: #C7CEEA;
+            --macaron-purple-strong: #9fa8da; /* 更明显的紫色用于选中态 */
+            --macaron-green: #B5EAD7;
+            --macaron-yellow: #FFFFD1;
+            --macaron-peach: #FFDAC1;
+            --bg-color: #FDF6F6;
+            --text-gray: #718096;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            color: #555;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(199, 206, 234, 0.4);
+            border: 2px solid #fff;
+        }
+
+        .macaron-input {
+            border: 2px solid var(--macaron-purple);
+            border-radius: 12px;
+            padding: 12px;
+            transition: all 0.3s ease;
+            width: 100%;
+            outline: none;
+            color: #666;
+            background-color: #FAFAFA;
+        }
+
+        .macaron-input:focus {
+            border-color: var(--macaron-pink);
+            background-color: #FFF;
+            box-shadow: 0 0 0 3px rgba(255, 183, 178, 0.2);
+        }
+
+        /* --- 按钮样式更新：镂空 vs 实心 --- */
+        
+        .mode-btn {
+            /* 默认未选中：镂空风格 */
+            background-color: #FFFFFF;
+            border: 2px solid #E2E8F0; /* 浅灰边框 */
+            color: var(--text-gray);
+            padding: 12px 20px;
+            border-radius: 16px; /*稍微方一点的圆角*/
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            font-weight: 600;
+            position: relative;
+            top: 0;
+        }
+        
+        .mode-btn:hover {
+            border-color: var(--macaron-purple);
+            color: #555;
+            background-color: #F7FAFC;
+        }
+
+        .mode-btn.active {
+            /* 选中状态：实心高亮 */
+            background: var(--macaron-purple-strong);
+            border-color: var(--macaron-purple-strong);
+            color: white;
+            box-shadow: 0 4px 14px rgba(159, 168, 218, 0.5); /* 紫色柔光阴影 */
+            transform: translateY(-2px); /* 微微上浮 */
+        }
+        
+        /* 给两个按钮不同的选中色，增加区分度 */
+        #btnPos.active {
+            background: #9fa8da; /* 紫色 */
+            border-color: #9fa8da;
+        }
+        
+        #btnNeg.active {
+            background: #ffab91; /* 暖橙粉色 */
+            border-color: #ffab91;
+            box-shadow: 0 4px 14px rgba(255, 171, 145, 0.5);
+        }
+
+        /* --- 计算按钮 --- */
+        .calc-btn {
+            background: linear-gradient(135deg, var(--macaron-pink-deep), #FFAB91);
+            color: white;
+            border: none;
+            border-radius: 16px;
+            padding: 16px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.1s;
+            box-shadow: 0 6px 20px rgba(255, 138, 128, 0.3);
+            position: relative;
+            top: 0;
+        }
+
+        .calc-btn:hover {
+            filter: brightness(1.05);
+            top: -2px;
+        }
+
+        .calc-btn:active {
+            background: linear-gradient(135deg, var(--macaron-pink), var(--macaron-peach));
+            top: 2px; /* 按下效果 */
+            box-shadow: 0 2px 5px rgba(255, 183, 178, 0.4);
+        }
+
+        .result-table th {
+            background-color: var(--macaron-purple);
+            color: white;
+            padding: 12px;
+            font-weight: 600;
+        }
+        
+        .result-table tr:first-child th:first-child { border-top-left-radius: 15px; }
+        .result-table tr:first-child th:last-child { border-top-right-radius: 15px; }
+        .result-table tr:last-child td:first-child { border-bottom-left-radius: 15px; }
+        .result-table tr:last-child td:last-child { border-bottom-right-radius: 15px; }
+
+        .result-table td {
+            padding: 12px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .result-table tr:hover td {
+            background-color: #fcfcfc;
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .animate-slide-in {
+            animation: slideIn 0.5s ease-out forwards;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            margin-right: 4px;
+        }
+        .badge-pos { background-color: var(--macaron-peach); color: white; }
+        .badge-neg { background-color: var(--macaron-purple); color: white; }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="card w-full max-w-2xl p-6 md:p-8 animate-slide-in">
+        <h1 class="text-3xl font-bold text-center mb-2" style="color: #7986CB;">HRMS 加合离子计算器</h1>
+        <p class="text-center text-gray-400 mb-8 text-sm">Input Formula &middot; Select Mode &middot; Get Exact Mass</p>
+
+        <!-- 1. 分子式输入 -->
+        <div class="mb-6">
+            <label class="block text-gray-600 mb-2 font-medium ml-1">1. 输入分子式 (Formula)</label>
+            <input type="text" id="formulaInput" placeholder="例如: C6H12O6 或 C23H30N4O5" 
+                   class="macaron-input text-lg uppercase font-mono tracking-wider" onkeypress="handleEnter(event)">
+            <p id="formulaError" class="text-red-400 text-xs mt-2 hidden ml-1">请输入有效的分子式（如 C6H12O6）</p>
+        </div>
+
+        <!-- 2. 离子模式选择 -->
+        <div class="mb-6">
+            <label class="block text-gray-600 mb-2 font-medium ml-1">2. 选择离子模式 (Mode)</label>
+            <div class="flex gap-4">
+                <button class="mode-btn active flex-1 flex flex-col items-center justify-center py-4" onclick="setMode('pos')" id="btnPos">
+                    <span class="text-xl mb-1">POS (+)</span>
+                    <span class="text-xs opacity-90 font-normal">正离子模式</span>
+                </button>
+                <button class="mode-btn flex-1 flex flex-col items-center justify-center py-4" onclick="setMode('neg')" id="btnNeg">
+                    <span class="text-xl mb-1">NEG (-)</span>
+                    <span class="text-xs opacity-90 font-normal">负离子模式</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 3. 设置 -->
+        <div class="mb-8">
+            <label class="block text-gray-600 mb-2 font-medium ml-1">3. 小数位数 (Precision)</label>
+            <div class="relative">
+                <select id="decimalSelect" class="macaron-input bg-white appearance-none cursor-pointer">
+                    <option value="4">保留 4 位小数</option>
+                    <option value="5" selected>保留 5 位小数 (标准)</option>
+                    <option value="6">保留 6 位小数 (高精)</option>
+                </select>
+                <!-- 下拉箭头图标 -->
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-gray-500">
+                    <svg class="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg>
+                </div>
+            </div>
+        </div>
+
+        <!-- 按钮 -->
+        <button onclick="calculate()" class="calc-btn w-full mb-8">
+            开始计算 (Calculate)
+        </button>
+
+        <!-- 结果展示 -->
+        <div id="resultContainer" class="hidden">
+            <div class="flex justify-between items-end mb-3 ml-1 mr-1">
+                <div>
+                    <span class="text-gray-500 text-sm">中性分子量 (Neutral Mass):</span>
+                    <div class="text-2xl font-bold text-gray-700 font-mono" id="neutralMassDisplay">--</div>
+                </div>
+                <button onclick="copyResults()" class="text-xs text-blue-400 hover:text-blue-600 underline cursor-pointer transition-colors">复制结果</button>
+            </div>
+
+            <div class="overflow-hidden rounded-xl shadow-sm border border-gray-100">
+                <table class="w-full result-table text-left border-collapse">
+                    <thead>
+                        <tr>
+                            <th width="35%">离子类型 (Ion)</th>
+                            <th width="35%">加合形式 (Adduct)</th>
+                            <th width="30%">质荷比 (m/z)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="resultBody" class="bg-white text-gray-600">
+                        <!-- JS 填充 -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 核心数据：精确原子质量 (IUPAC/NIST) ---
+        // 均为最丰同位素质量
+        const ATOMIC_MASSES = {
+            'H': 1.007825032,
+            'C': 12.000000000,
+            'N': 14.003074004,
+            'O': 15.994914619,
+            'F': 18.998403163,
+            'Na': 22.989769282,
+            'P': 30.973761998,
+            'S': 31.972071174,
+            'Cl': 34.968852682, // 35Cl
+            'K': 38.963706486,
+            'Br': 78.9183376,   // 79Br
+            'I': 126.904473
+        };
+
+        const ELECTRON_MASS = 0.0005485799;
+
+        // 加合离子定义
+        const ADDUCTS_POS = [
+            { label: "[M+H]+",     name: "Protonated",      calc: (m) => m + ATOMIC_MASSES.H - ELECTRON_MASS },
+            { label: "[M+NH4]+",   name: "Ammonium",        calc: (m) => m + ATOMIC_MASSES.N + (4 * ATOMIC_MASSES.H) - ELECTRON_MASS },
+            { label: "[M+Na]+",    name: "Sodiated",        calc: (m) => m + ATOMIC_MASSES.Na - ELECTRON_MASS },
+            { label: "[M+K]+",     name: "Potassiated",     calc: (m) => m + ATOMIC_MASSES.K - ELECTRON_MASS },
+            { label: "[M+2H]2+",   name: "Doubly Protonated", calc: (m) => (m + 2 * ATOMIC_MASSES.H - 2 * ELECTRON_MASS) / 2 },
+            { label: "[2M+H]+",    name: "Dimer + H",       calc: (m) => (2 * m) + ATOMIC_MASSES.H - ELECTRON_MASS },
+            { label: "[2M+Na]+",   name: "Dimer + Na",      calc: (m) => (2 * m) + ATOMIC_MASSES.Na - ELECTRON_MASS },
+            { label: "[2M+NH4]+",  name: "Dimer + NH4",     calc: (m) => (2 * m) + ATOMIC_MASSES.N + (4 * ATOMIC_MASSES.H) - ELECTRON_MASS },
+            { label: "[M+H-H2O]+", name: "Loss of Water",   calc: (m) => m + ATOMIC_MASSES.H - (2*ATOMIC_MASSES.H + ATOMIC_MASSES.O) - ELECTRON_MASS },
+            { label: "[M+CH3OH+H]+", name: "Methanol Adduct", calc: (m) => m + ATOMIC_MASSES.C + (4*ATOMIC_MASSES.H) + ATOMIC_MASSES.O + ATOMIC_MASSES.H - ELECTRON_MASS }
+        ];
+
+        const ADDUCTS_NEG = [
+            { label: "[M-H]-",       name: "Deprotonated",    calc: (m) => m - ATOMIC_MASSES.H + ELECTRON_MASS },
+            { label: "[M+Cl]-",      name: "Chloride",        calc: (m) => m + ATOMIC_MASSES.Cl + ELECTRON_MASS },
+            { label: "[M+HCOO]-",    name: "Formate",         calc: (m) => m + ATOMIC_MASSES.H + ATOMIC_MASSES.C + (2 * ATOMIC_MASSES.O) + ELECTRON_MASS },
+            { label: "[M+CH3COO]-",  name: "Acetate",         calc: (m) => m + (2 * ATOMIC_MASSES.C) + (3 * ATOMIC_MASSES.H) + (2 * ATOMIC_MASSES.O) + ELECTRON_MASS },
+            { label: "[M+Br]-",      name: "Bromide",         calc: (m) => m + ATOMIC_MASSES.Br + ELECTRON_MASS },
+            { label: "[2M-H]-",      name: "Dimer - H",       calc: (m) => (2 * m) - ATOMIC_MASSES.H + ELECTRON_MASS },
+            { label: "[M-2H]2-",     name: "Doubly Deprot.",  calc: (m) => (m - 2 * ATOMIC_MASSES.H + 2 * ELECTRON_MASS) / 2 },
+            { label: "[M+TFA-H]-",   name: "TFA Adduct",      calc: (m) => m + (2*ATOMIC_MASSES.C + ATOMIC_MASSES.H + 3*ATOMIC_MASSES.F + 2*ATOMIC_MASSES.O) - ATOMIC_MASSES.H + ELECTRON_MASS }
+        ];
+
+        let currentMode = 'pos';
+
+        // --- 逻辑函数 ---
+
+        function setMode(mode) {
+            currentMode = mode;
+            // 重置基础类名
+            const baseClass = "mode-btn flex-1 flex flex-col items-center justify-center py-4";
+            
+            // 更新 DOM
+            document.getElementById('btnPos').className = mode === 'pos' ? baseClass + ' active' : baseClass;
+            document.getElementById('btnNeg').className = mode === 'neg' ? baseClass + ' active' : baseClass;
+            
+            // 如果已经有结果，自动重新计算
+            const inputVal = document.getElementById('formulaInput').value.trim();
+            if(inputVal) calculate();
+        }
+
+        function handleEnter(e) {
+            if (e.key === 'Enter') calculate();
+        }
+
+        function parseFormula(formula) {
+            const regex = /([A-Z][a-z]*)(\d*)/g;
+            let match;
+            const elements = {};
+            let validLength = 0;
+
+            while ((match = regex.exec(formula)) !== null) {
+                const element = match[1];
+                const count = match[2] === '' ? 1 : parseInt(match[2]);
+                
+                if (!ATOMIC_MASSES[element]) {
+                    throw new Error(`未知元素: ${element}. 目前仅支持: ${Object.keys(ATOMIC_MASSES).join(', ')}`);
+                }
+
+                elements[element] = (elements[element] || 0) + count;
+                validLength += match[0].length;
+            }
+
+            if (validLength !== formula.length) {
+                throw new Error("分子式格式错误，请检查输入（例如: C6H12O6）");
+            }
+
+            if (Object.keys(elements).length === 0) {
+                throw new Error("请输入分子式");
+            }
+
+            return elements;
+        }
+
+        function calculateNeutralMass(elements) {
+            let mass = 0;
+            for (let el in elements) {
+                mass += ATOMIC_MASSES[el] * elements[el];
+            }
+            return mass;
+        }
+
+        function calculate() {
+            const input = document.getElementById('formulaInput').value.trim();
+            const errorEl = document.getElementById('formulaError');
+            const resultContainer = document.getElementById('resultContainer');
+            const resultBody = document.getElementById('resultBody');
+            const neutralMassDisplay = document.getElementById('neutralMassDisplay');
+            const precision = parseInt(document.getElementById('decimalSelect').value);
+
+            errorEl.classList.add('hidden');
+            resultContainer.classList.add('hidden');
+            resultBody.innerHTML = '';
+
+            try {
+                if (!input) throw new Error("请输入分子式");
+                
+                const elements = parseFormula(input);
+                const neutralMass = calculateNeutralMass(elements);
+                
+                neutralMassDisplay.textContent = neutralMass.toFixed(precision);
+
+                const adductList = currentMode === 'pos' ? ADDUCTS_POS : ADDUCTS_NEG;
+                
+                adductList.forEach(adduct => {
+                    const mz = adduct.calc(neutralMass);
+                    
+                    const row = document.createElement('tr');
+                    
+                    const isCommon = (adduct.label === '[M+H]+' || adduct.label === '[M-H]-');
+                    const weightClass = isCommon ? 'font-bold text-gray-800' : '';
+                    const badgeClass = currentMode === 'pos' ? 'badge-pos' : 'badge-neg';
+
+                    row.innerHTML = `
+                        <td class="${weightClass}">
+                            <span class="badge ${badgeClass}">${currentMode === 'pos' ? '+' : '-'}</span>${adduct.label}
+                        </td>
+                        <td class="text-sm text-gray-500">${adduct.name}</td>
+                        <td class="${weightClass} font-mono text-lg" style="color:var(--macaron-purple-strong)">${mz.toFixed(precision)}</td>
+                    `;
+                    resultBody.appendChild(row);
+                });
+
+                resultContainer.classList.remove('hidden');
+                resultContainer.classList.remove('animate-slide-in');
+                void resultContainer.offsetWidth; 
+                resultContainer.classList.add('animate-slide-in');
+
+            } catch (err) {
+                errorEl.textContent = err.message;
+                errorEl.classList.remove('hidden');
+            }
+        }
+
+        function copyResults() {
+            const resultBody = document.getElementById('resultBody');
+            if(!resultBody.innerText) return;
+
+            let text = `Formula: ${document.getElementById('formulaInput').value}\n`;
+            text += `Neutral Mass: ${document.getElementById('neutralMassDisplay').textContent}\n`;
+            text += `Mode: ${currentMode.toUpperCase()}\n\n`;
+            
+            const rows = resultBody.querySelectorAll('tr');
+            rows.forEach(row => {
+                const cols = row.querySelectorAll('td');
+                text += `${cols[0].innerText.trim()}\t${cols[2].innerText.trim()}\n`;
+            });
+
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            document.body.appendChild(textArea);
+            textArea.select();
+            document.execCommand("copy");
+            document.body.removeChild(textArea);
+            
+            alert("结果已复制到剪贴板！");
+        }
+    </script>
+</body>
+</html>
